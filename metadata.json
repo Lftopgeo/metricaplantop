@@ -1,0 +1,5 @@
+{
+  "name": "AutoPlan - Gerador de Plantas Topográficas",
+  "description": "Aplicação web para automatizar a criação de plantas de imóveis georreferenciados a partir de arquivos TXT, CSV ou KML. Gera layout final em PDF com tabela de coordenadas, azimutes, distâncias e selo editável.",
+  "requestFramePermissions": []
+}

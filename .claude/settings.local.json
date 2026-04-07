@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(context-mode:*)",
+      "Bash(echo:*)",
+      "Bash(cat \"g:\\\\autoplan---gerador-de-plantas-topográficas \\(1\\)\\\\package.json\")"
+    ]
+  }
+}
