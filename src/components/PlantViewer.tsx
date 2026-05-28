@@ -1869,13 +1869,12 @@ export function PlantViewer({
               <table className="w-full text-center border-collapse text-[9px] table-fixed">
                 <thead className="bg-[#e2e8f0] sticky top-0 shadow-sm">
                   <tr>
-                    <th className="w-[8%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-vertice', 'Vértice')}>{textOverrides['th-vertice'] || 'Vértice'}</th>
+                    <th className="w-[10%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-vertice', 'Vértice')}>{textOverrides['th-vertice'] || 'Vértice'}</th>
                     <th className="w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-azimute', 'Azimute')}>{textOverrides['th-azimute'] || 'Azimute'}</th>
-                    <th className="w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-rumo', 'Rumo')}>{textOverrides['th-rumo'] || 'Rumo'}</th>
-                    <th className="w-[12%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-dist', 'Dist (m)')}>{textOverrides['th-dist'] || 'Dist (m)'}</th>
+                    <th className="w-[13%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-dist', 'Dist (m)')}>{textOverrides['th-dist'] || 'Dist (m)'}</th>
                     <th className="w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-norte', 'Norte (m)')}>{textOverrides['th-norte'] || 'Norte (m)'}</th>
                     <th className="w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-este', 'Este (m)')}>{textOverrides['th-este'] || 'Este (m)'}</th>
-                    <th className="w-[18%] border-b border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-conf', 'Confrontante')}>{textOverrides['th-conf'] || 'Confrontante'}</th>
+                    <th className="w-[30%] border-b border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-conf', 'Confrontante')}>{textOverrides['th-conf'] || 'Confrontante'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1883,11 +1882,10 @@ export function PlantViewer({
                     <tr key={i} className={`even:bg-[#f8fafc] ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : ''}`}>
                       <td className={`border-r py-1 px-1 font-medium ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.id}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.azimuthString}</td>
-                      <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.rumoString}</td>
                       <td className={`border-r py-1 px-1 font-mono font-bold ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.distance.toFixed(2)}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.n.toFixed(2)}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.e.toFixed(2)}</td>
-                      <td className={`py-1 px-1 text-left truncate max-w-[80px] ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`} title={seg.confrontante?.nome}>
+                      <td className={`py-1 px-1 text-left truncate max-w-[120px] ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`} title={seg.confrontante?.nome}>
                         {seg.confrontante?.nome || '-'}
                       </td>
                     </tr>
