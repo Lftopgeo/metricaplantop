@@ -1536,7 +1536,8 @@ export function PlantViewer({
                           dy={-baseTextSize * 0.8}
                           fontSize={baseTextSize}
                           fill="#475569"
-                          className={`font-mono hover:fill-indigo-600 transition-colors ${mode === 'move' ? 'cursor-move select-none' : mode === 'eraser' ? 'cursor-not-allowed hover:fill-red-500' : 'select-none cursor-pointer'}`}
+                          fontWeight="bold"
+                          className={`font-mono font-bold hover:fill-indigo-600 transition-colors ${mode === 'move' ? 'cursor-move select-none' : mode === 'eraser' ? 'cursor-not-allowed hover:fill-red-500' : 'select-none cursor-pointer'}`}
                           onMouseDown={(e) => handleTextMouseDown(e, distId)}
                           onDoubleClick={(e) => handleTextDoubleClick(e, distId, `${seg.distance.toFixed(2)}m`)}
                           onClick={(e) => handleEraserClick(e, { type: 'label', id: distId })}
@@ -1806,7 +1807,7 @@ export function PlantViewer({
                     <tr key={i} className={`even:bg-[#f8fafc] ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : ''}`}>
                       <td className={`border-r py-1 px-1 font-medium ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.id}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.azimuthString}</td>
-                      <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.distance.toFixed(2)}</td>
+                      <td className={`border-r py-1 px-1 font-mono font-bold ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.distance.toFixed(2)}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.n.toFixed(2)}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.e.toFixed(2)}</td>
                       <td className={`py-1 px-1 text-left truncate max-w-[80px] ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`} title={seg.confrontante?.nome}>
