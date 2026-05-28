@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Upload, FileText, Map as MapIcon, ArrowRight, AlertCircle, Plus, Trash2, FolderOpen } from 'lucide-react';
-import { getProjectList, loadProject, deleteProject, ProjectMeta } from '../utils/storage';
+import React, { useState } from 'react';
+import { Upload, FileText, Map as MapIcon, ArrowRight, ArrowLeft, AlertCircle, Plus, Trash2 } from 'lucide-react';
 
 interface ProjectSetupProps {
   titleData: any;
@@ -8,16 +7,13 @@ interface ProjectSetupProps {
   onDataLoaded: (data: string, type: 'txt' | 'kml') => void;
   onProjectLoad?: (project: any) => void;
   error: string | null;
+  onCancel?: () => void;
 }
 
-export function ProjectSetup({ titleData, onTitleChange, onDataLoaded, onProjectLoad, error }: ProjectSetupProps) {
-  const [activeTab, setActiveTab] = useState<'upload' | 'manual' | 'saved'>('saved');
+export function ProjectSetup({ titleData, onTitleChange, onDataLoaded, onProjectLoad, error, onCancel }: ProjectSetupProps) {
+  const [step, setStep] = useState<'form' | 'data'>('form');
+  const [activeTab, setActiveTab] = useState<'upload' | 'manual'>('upload');
   const [manualPoints, setManualPoints] = useState([{ id: 'V01', n: '', e: '' }]);
-  const [savedProjects, setSavedProjects] = useState<ProjectMeta[]>([]);
-
-  useEffect(() => {
-    setSavedProjects(getProjectList());
-  }, []);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -74,40 +70,72 @@ export function ProjectSetup({ titleData, onTitleChange, onDataLoaded, onProject
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 lg:px-8 flex flex-col items-center">
-      <div className="max-w-5xl w-full space-y-8">
-        <div className="text-center">
-          <MapIcon className="mx-auto h-12 w-12 text-indigo-600" />
-          <h2 className="mt-6 text-3xl font-extrabold text-slate-900">
-            AutoPlan
-          </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Preencha os dados do carimbo e importe as coordenadas para gerar sua planta topográfica.
-          </p>
+    <div className="w-full max-w-4xl mx-auto space-y-6">
+      {/* Step Indicator */}
+      <div className="flex items-center justify-between border-b border-slate-200 pb-4 mb-6">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onCancel}
+            className="p-1.5 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"
+            title="Cancelar e Voltar ao Início"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Novo Projeto</h2>
+            <p className="text-xs text-slate-500">Criação rápida de plantas topográficas</p>
+          </div>
         </div>
 
-        {error && (
-          <div className="rounded-md bg-red-50 p-4 border border-red-200">
-            <div className="flex">
-              <div className="flex-shrink-0">
-                <AlertCircle className="h-5 w-5 text-red-400" aria-hidden="true" />
-              </div>
-              <div className="ml-3">
-                <h3 className="text-sm font-medium text-red-800">Erro ao processar dados</h3>
-                <div className="mt-2 text-sm text-red-700">
-                  <p>{error}</p>
-                </div>
+        {/* Wizard Progress Steps */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${step === 'form' ? 'bg-indigo-600 text-white' : 'bg-indigo-100 text-indigo-700'}`}>
+              1
+            </span>
+            <span className={`text-xs font-medium ${step === 'form' ? 'text-indigo-600 font-bold' : 'text-slate-500'}`}>
+              Dados do Selo
+            </span>
+          </div>
+          <div className="w-8 h-px bg-slate-300"></div>
+          <div className="flex items-center gap-1.5">
+            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${step === 'data' ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
+              2
+            </span>
+            <span className={`text-xs font-medium ${step === 'data' ? 'text-indigo-600 font-bold' : 'text-slate-500'}`}>
+              Coordenadas/KML
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-md bg-red-50 p-4 border border-red-200">
+          <div className="flex">
+            <div className="flex-shrink-0">
+              <AlertCircle className="h-5 w-5 text-red-400" aria-hidden="true" />
+            </div>
+            <div className="ml-3">
+              <h3 className="text-sm font-medium text-red-800">Erro ao processar dados</h3>
+              <div className="mt-2 text-sm text-red-700">
+                <p>{error}</p>
               </div>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        <div className="bg-white shadow overflow-hidden sm:rounded-xl flex flex-col md:flex-row">
-          {/* Left Column: Title Block Data */}
-          <div className="flex-1 p-6 sm:p-8 border-b md:border-b-0 md:border-r border-slate-200">
-            <h3 className="text-lg leading-6 font-medium text-slate-900 mb-6 border-b pb-2">
-              1. Dados do Carimbo / Legenda
-            </h3>
+      {/* Main Wizard Form Cards */}
+      <div className="bg-white shadow-sm border border-slate-200 rounded-xl overflow-hidden p-6 sm:p-8">
+        {step === 'form' ? (
+          <div>
+            <div className="mb-6">
+              <h3 className="text-lg leading-6 font-semibold text-slate-900 border-b pb-2">
+                1. Informações do Proprietário e Imóvel (Selo/Carimbo)
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">Preencha as informações que constarão na legenda da planta gerada.</p>
+            </div>
+            
             <div className="grid grid-cols-1 gap-y-4 gap-x-4 sm:grid-cols-2">
               {Object.entries({
                 owner: 'Proprietário',
@@ -130,23 +158,24 @@ export function ProjectSetup({ titleData, onTitleChange, onDataLoaded, onProject
                 folha: 'Folha'
               }).map(([key, label]) => (
                 <div key={key} className={['owner', 'areaName', 'location', 'dwgName', 'cartorio', 'techResp'].includes(key) ? 'sm:col-span-2' : ''}>
-                  <label className="block text-sm font-medium text-slate-700">{label}</label>
+                  <label className="block text-xs font-semibold text-slate-700">{label}</label>
                   <input
                     type="text"
                     name={key}
                     value={titleData[key as keyof typeof titleData] || ''}
                     onChange={onTitleChange}
-                    className="mt-1 focus:ring-indigo-500 focus:border-indigo-500 block w-full shadow-sm sm:text-sm border-slate-300 rounded-md p-2 border"
+                    className="mt-1 focus:ring-indigo-500 focus:border-indigo-500 block w-full shadow-sm sm:text-sm border-slate-300 rounded-md p-2.5 border"
                   />
                 </div>
               ))}
+
               <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-slate-700">Tamanho da Folha</label>
+                <label className="block text-xs font-semibold text-slate-700">Tamanho da Folha</label>
                 <select
                   name="paperSize"
                   value={titleData.paperSize || 'A4'}
                   onChange={onTitleChange}
-                  className="mt-1 focus:ring-indigo-500 focus:border-indigo-500 block w-full shadow-sm sm:text-sm border-slate-300 rounded-md p-2 border bg-white"
+                  className="mt-1 focus:ring-indigo-500 focus:border-indigo-500 block w-full shadow-sm sm:text-sm border-slate-300 rounded-md p-2.5 border bg-white"
                 >
                   <option value="A4">A4 (297 x 210 mm)</option>
                   <option value="A3">A3 (420 x 297 mm)</option>
@@ -156,117 +185,88 @@ export function ProjectSetup({ titleData, onTitleChange, onDataLoaded, onProject
                 </select>
               </div>
             </div>
+
+            {/* Actions for Step 1 */}
+            <div className="mt-8 pt-4 border-t border-slate-100 flex justify-between">
+              <button
+                type="button"
+                onClick={onCancel}
+                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium text-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep('data')}
+                className="inline-flex items-center gap-2 bg-indigo-600 text-white py-2 px-5 rounded-lg hover:bg-indigo-700 transition-colors font-semibold text-sm shadow-sm"
+              >
+                Próximo: Importar Dados <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+        ) : (
+          <div>
+            <div className="mb-6">
+              <h3 className="text-lg leading-6 font-semibold text-slate-900 border-b pb-2">
+                2. Importar Coordenadas Topográficas
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">Carregue um arquivo KML/TXT ou digite as coordenadas UTM manualmente para gerar a planta.</p>
+            </div>
 
-          {/* Right Column: Data Input */}
-          <div className="flex-1 p-6 sm:p-8 bg-slate-50">
-            <h3 className="text-lg leading-6 font-medium text-slate-900 mb-6 border-b pb-2">
-              2. Dados Topográficos
-            </h3>
-
-            <div className="mb-4 border-b border-slate-200">
-              <nav className="-mb-px flex space-x-8" aria-label="Tabs">
-                <button
-                  onClick={() => setActiveTab('saved')}
-                  className={`${activeTab === 'saved'
-                    ? 'border-indigo-500 text-indigo-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2`}
-                >
-                  <FolderOpen className="w-4 h-4" /> Meus Projetos
-                </button>
+            {/* Tabs for Coordinates input */}
+            <div className="mb-6 border-b border-slate-200">
+              <nav className="-mb-px flex space-x-6" aria-label="Tabs">
                 <button
                   onClick={() => setActiveTab('upload')}
                   className={`${activeTab === 'upload'
                     ? 'border-indigo-500 text-indigo-600'
                     : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2`}
+                    } whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm flex items-center gap-2`}
                 >
-                  <Upload className="w-4 h-4" /> Novo por Arquivo
+                  <Upload className="w-4 h-4" /> Novo por Arquivo (KML / TXT)
                 </button>
                 <button
                   onClick={() => setActiveTab('manual')}
                   className={`${activeTab === 'manual'
                     ? 'border-indigo-500 text-indigo-600'
                     : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2`}
+                    } whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm flex items-center gap-2`}
                 >
-                  <FileText className="w-4 h-4" /> Novo Manualmente
+                  <FileText className="w-4 h-4" /> Digitar Manualmente
                 </button>
               </nav>
             </div>
 
-            {activeTab === 'saved' ? (
-              <div className="mt-6 flex flex-col h-full bg-white p-4 rounded-md shadow-sm">
-                <div className="flex-1 overflow-y-auto max-h-[350px] space-y-3">
-                  {savedProjects.length === 0 ? (
-                    <div className="text-center text-slate-500 py-8">
-                      <FolderOpen className="mx-auto w-12 h-12 text-slate-300 mb-2" />
-                      Você ainda não salvou nenhum projeto.
-                    </div>
-                  ) : (
-                    savedProjects.map(proj => (
-                      <div key={proj.id} className="bg-slate-50 border flex justify-between items-center border-slate-200 p-3 rounded-lg hover:shadow-md transition-shadow">
-                        <div className="flex items-center gap-4">
-                          {proj.thumbnail ? (
-                            <img src={proj.thumbnail} alt="" className="w-16 h-12 object-cover rounded border border-slate-200" />
-                          ) : (
-                            <div className="w-16 h-12 bg-slate-200 rounded flex items-center justify-center border border-slate-300">
-                              <MapIcon className="w-6 h-6 text-slate-400" />
-                            </div>
-                          )}
-                          <div>
-                            <h4 className="font-semibold text-slate-900">{proj.name}</h4>
-                            <p className="text-xs text-slate-500 mt-1">Última edição: {new Date(proj.lastModified).toLocaleString('pt-BR')}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => {
-                            const p = loadProject(proj.id);
-                            if (p && onProjectLoad) onProjectLoad(p);
-                          }} className="px-3 py-1.5 bg-indigo-100 text-indigo-700 text-xs font-semibold rounded hover:bg-indigo-200 transition-colors">
-                            Abrir
-                          </button>
-                          <button onClick={() => {
-                            if (window.confirm('Tem certeza que deseja excluir permanentemente este projeto?')) {
-                              deleteProject(proj.id);
-                              setSavedProjects(getProjectList());
-                            }
-                          }} className="p-1 text-slate-400 hover:bg-red-50 hover:text-red-500 rounded transition-colors" title="Excluir Projeto">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            ) : activeTab === 'upload' ? (
-              <div className="mt-6">
-                <label className="flex justify-center px-6 pt-5 pb-6 border-2 border-slate-300 border-dashed rounded-md cursor-pointer hover:bg-slate-100 transition-colors bg-white">
-                  <div className="space-y-1 text-center">
+            {activeTab === 'upload' ? (
+              <div className="space-y-6">
+                <label className="flex justify-center px-6 pt-8 pb-8 border-2 border-slate-300 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 hover:border-indigo-400 transition-colors bg-white">
+                  <div className="space-y-2 text-center">
                     <Upload className="mx-auto h-12 w-12 text-slate-400" />
                     <div className="flex text-sm text-slate-600 justify-center">
-                      <span className="relative rounded-md font-medium text-indigo-600 hover:text-indigo-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-indigo-500">
-                        Fazer upload de um arquivo
+                      <span className="relative rounded-md font-semibold text-indigo-600 hover:text-indigo-500 focus-within:outline-none">
+                        Fazer upload do arquivo KML/TXT
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500">TXT, CSV, KML ou .autoplan até 10MB</p>
+                    <p className="text-xs text-slate-500">Suporta TXT, CSV, KML ou .autoplan</p>
                   </div>
                   <input type="file" className="sr-only" accept=".txt,.csv,.kml,.autoplan" onChange={handleFileUpload} />
                 </label>
-                <div className="mt-6 bg-blue-50 p-4 rounded-md">
-                  <h4 className="text-sm font-medium text-blue-800 mb-2">Formato esperado (TXT/CSV):</h4>
-                  <pre className="text-xs text-blue-700 bg-blue-100 p-2 rounded">ID;NORTE;ESTE{'\n'}V01;8502731.52;575577.86{'\n'}V02;8503098.77;575706.83</pre>
+                <div className="bg-slate-50 border border-slate-200 p-4 rounded-lg">
+                  <h4 className="text-xs font-bold text-slate-800 mb-2">Formato esperado (TXT/CSV):</h4>
+                  <pre className="text-xs text-slate-600 bg-white border border-slate-100 p-2.5 rounded-md overflow-x-auto">
+                    ID;NORTE;ESTE{'\n'}
+                    V01;8502731.52;575577.86{'\n'}
+                    V02;8503098.77;575706.83
+                  </pre>
                 </div>
               </div>
             ) : (
-              <div className="mt-6 flex flex-col h-full">
-                <div className="flex-1 overflow-y-auto max-h-[300px] pr-2 space-y-3">
-                  <div className="grid grid-cols-12 gap-2 mb-2 px-1">
-                    <div className="col-span-3 text-xs font-medium text-slate-500">ID</div>
-                    <div className="col-span-4 text-xs font-medium text-slate-500">Norte (Y)</div>
-                    <div className="col-span-4 text-xs font-medium text-slate-500">Este (X)</div>
+              <div className="flex flex-col space-y-4">
+                <div className="overflow-y-auto max-h-[350px] pr-2 space-y-3">
+                  <div className="grid grid-cols-12 gap-2 mb-1 px-1">
+                    <div className="col-span-3 text-xs font-semibold text-slate-500">ID</div>
+                    <div className="col-span-4 text-xs font-semibold text-slate-500">Norte (Y)</div>
+                    <div className="col-span-4 text-xs font-semibold text-slate-500">Este (X)</div>
                     <div className="col-span-1"></div>
                   </div>
 
@@ -313,28 +313,41 @@ export function ProjectSetup({ titleData, onTitleChange, onDataLoaded, onProject
 
                   <button
                     onClick={handleAddPoint}
-                    className="mt-2 flex items-center gap-1 text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                    className="mt-2 flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-semibold"
                   >
                     <Plus className="w-4 h-4" /> Adicionar Vértice
                   </button>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-slate-200">
+                <div className="pt-4 border-t border-slate-100 flex justify-end">
                   <button
                     onClick={handleManualSubmit}
                     disabled={manualPoints.filter(p => p.id && p.n && p.e).length < 3}
-                    className="w-full flex justify-center items-center gap-2 bg-indigo-600 text-white py-3 px-4 rounded-lg hover:bg-indigo-700 transition-colors font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex justify-center items-center gap-2 bg-indigo-600 text-white py-2.5 px-6 rounded-lg hover:bg-indigo-700 transition-colors font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                   >
                     Gerar Planta <ArrowRight className="w-4 h-4" />
                   </button>
-                  <p className="text-xs text-center text-slate-500 mt-2">
-                    Mínimo de 3 vértices necessários
-                  </p>
                 </div>
               </div>
             )}
+
+            {/* Actions for Step 2 */}
+            <div className="mt-8 pt-4 border-t border-slate-100 flex justify-between">
+              <button
+                type="button"
+                onClick={() => setStep('form')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium text-sm"
+              >
+                <ArrowLeft className="w-4 h-4" /> Voltar ao Selo
+              </button>
+              {activeTab === 'upload' && (
+                <p className="text-xs text-slate-500 self-center">
+                  Faça o upload do KML/TXT para gerar a planta automaticamente.
+                </p>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
