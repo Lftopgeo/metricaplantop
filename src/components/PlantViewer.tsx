@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { PlantData, Segment, generateDXF, Drawing, CustomText, processPoints } from '../utils/geo';
-import { Download, Printer, FileCode, Map, FileText, Hand, Move, ZoomIn, ZoomOut, Type, Save, Circle, Square, Minus, Eraser, Layers } from 'lucide-react';
+import { Download, Printer, FileCode, Map, FileText, Hand, Move, ZoomIn, ZoomOut, Type, Save, Circle, Square, Minus, Eraser, Layers, FileSpreadsheet } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import mapboxgl from 'mapbox-gl';
@@ -779,6 +779,18 @@ export function PlantViewer({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportCSV = () => {
+    if (!data) return;
+    let csvContent = "Vértice;Azimute;Rumo;Distância (m);Norte (m);Este (m);Confrontante\n";
+    data.segments.forEach(seg => {
+      const confName = seg.confrontante?.nome || "-";
+      csvContent += `${seg.start.id};${seg.azimuthString};${seg.rumoString};${seg.distance.toFixed(2)};${seg.start.n.toFixed(2)};${seg.start.e.toFixed(2)};${confName}\n`;
+    });
+    // Add BOM for Excel compatibility in UTF-8
+    const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
+    saveAs(blob, `Tabela_Coordenadas_${titleData.owner.replace(/\s+/g, '_')}.csv`);
+  };
+
   const handleExportMemorial = async () => {
     if (!data) return;
 
@@ -1036,6 +1048,30 @@ export function PlantViewer({
   const paperDim = PAPER_DIMENSIONS[(titleData.paperSize as keyof typeof PAPER_DIMENSIONS)] || PAPER_DIMENSIONS.A4;
   const isA4 = titleData.paperSize === 'A4';
 
+  // Calculations for dynamic North Arrow and Graphical Scale
+  const viewX = baseViewBox.x + pan.x;
+  const viewY = baseViewBox.y + pan.y;
+  const viewW = baseViewBox.w / zoom;
+  const viewH = baseViewBox.h / zoom;
+
+  // North Arrow calculations
+  const arrowMargin = (baseTextSize / zoom) * 3;
+  const arrowX = viewX + viewW - arrowMargin - (baseTextSize / zoom) * 2;
+  const arrowY = viewY + arrowMargin + (baseTextSize / zoom) * 2;
+  const arrowScale = (baseTextSize / zoom) * 0.15 || 0.15;
+
+  // Scale calculations
+  const rawScaleLen = viewW * 0.15;
+  const scaleMagnitude = Math.pow(10, Math.floor(Math.log10(rawScaleLen))) || 1;
+  let scaleLenMeters = scaleMagnitude;
+  if (rawScaleLen / scaleMagnitude >= 5) scaleLenMeters = scaleMagnitude * 5;
+  else if (rawScaleLen / scaleMagnitude >= 2) scaleLenMeters = scaleMagnitude * 2;
+  
+  const scaleMargin = (baseTextSize / zoom) * 3;
+  const scaleBarX = viewX + scaleMargin;
+  const scaleBarY = viewY + viewH - scaleMargin;
+  const scaleHeight = (baseTextSize / zoom) * 0.5 || 0.5;
+
   return (
     <div className="flex-1 flex flex-col h-screen bg-slate-100 overflow-hidden">
     <div className="bg-white border-b border-slate-200 p-4 flex justify-between items-center shadow-sm z-10">
@@ -1053,6 +1089,13 @@ export function PlantViewer({
           className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors text-sm font-medium"
         >
           <FileText className="w-4 h-4" /> Memorial Descritivo
+        </button>
+        <button
+          onClick={handleExportCSV}
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors text-sm font-medium"
+          title="Exportar Tabela de Coordenadas para CSV"
+        >
+          <FileSpreadsheet className="w-4 h-4" /> Exportar CSV
         </button>
         <button
           onClick={handleExportDXF}
@@ -1379,16 +1422,6 @@ export function PlantViewer({
 
         {/* Drawing Area */}
         <div className={`${isA4 ? 'w-full h-[125mm]' : 'flex-1'} p-4 flex flex-col border-b border-[#1e293b] relative`}>
-          {/* North Arrow */}
-          <div className="absolute top-8 right-8 flex flex-col items-center z-10 pointer-events-none">
-            <div className="w-0 h-0 border-l-[8px] border-r-[8px] border-b-[24px] border-l-transparent border-r-transparent border-b-[#1e293b]"></div>
-            <text
-              onDoubleClick={(e) => handleTextDoubleClick(e, 'north-label', 'N')}
-              className="font-bold text-lg mt-1 text-[#0f172a] pointer-events-auto cursor-pointer"
-            >
-              {textOverrides['north-label'] || 'N'}
-            </text>
-          </div>
 
           <div 
             ref={containerRef}
@@ -1434,6 +1467,48 @@ export function PlantViewer({
               </defs>
               {/* Grid */}
               {visibleLayers.grid && renderGrid()}
+
+              {/* Dynamic North Arrow */}
+              <g transform={`translate(${arrowX}, ${arrowY}) scale(${arrowScale})`} className="select-none pointer-events-none">
+                {/* Stylized Compass Rose */}
+                <circle r="22" fill="none" stroke="#1e293b" strokeWidth="1.5" />
+                <circle r="18" fill="none" stroke="#cbd5e1" strokeWidth="0.5" strokeDasharray="1,2" />
+                
+                {/* North Arrow Tip */}
+                <path d="M 0,-24 L 6,0 L 0,-6 Z" fill="#ef4444" />
+                <path d="M 0,-24 L -6,0 L 0,-6 Z" fill="#b91c1c" />
+                
+                {/* South Arrow Tip */}
+                <path d="M 0,24 L 4,0 L 0,4 Z" fill="#94a3b8" />
+                <path d="M 0,24 L -4,0 L 0,4 Z" fill="#64748b" />
+                
+                {/* East/West markers */}
+                <line x1="-12" y1="0" x2="12" y2="0" stroke="#94a3b8" strokeWidth="0.5" />
+                <line x1="0" y1="-12" x2="0" y2="12" stroke="#94a3b8" strokeWidth="0.5" />
+                
+                {/* Text N */}
+                <text x="0" y="-27" textAnchor="middle" fontSize="9" fontWeight="extrabold" fill="#ef4444">N</text>
+              </g>
+
+              {/* Dynamic Graphical Scale */}
+              {scaleLenMeters > 0 && (
+                <g transform={`translate(${scaleBarX}, ${scaleBarY})`} className="select-none pointer-events-none">
+                  {/* Scale background bar segments */}
+                  <rect x={0} y={0} width={scaleLenMeters / 2} height={scaleHeight} fill="#1e293b" />
+                  <rect x={scaleLenMeters / 2} y={0} width={scaleLenMeters / 2} height={scaleHeight} fill="#ffffff" stroke="#1e293b" strokeWidth={scaleHeight * 0.1} />
+                  
+                  {/* Border */}
+                  <rect x={0} y={0} width={scaleLenMeters} height={scaleHeight} fill="none" stroke="#1e293b" strokeWidth={scaleHeight * 0.1} />
+                  
+                  {/* Labels */}
+                  <text x={0} y={-scaleHeight * 0.6} fontSize={scaleHeight * 1.5} fontWeight="bold" fill="#1e293b" textAnchor="middle">0</text>
+                  <text x={scaleLenMeters / 2} y={-scaleHeight * 0.6} fontSize={scaleHeight * 1.5} fontWeight="bold" fill="#1e293b" textAnchor="middle">{Math.round(scaleLenMeters / 2)}m</text>
+                  <text x={scaleLenMeters} y={-scaleHeight * 0.6} fontSize={scaleHeight * 1.5} fontWeight="bold" fill="#1e293b" textAnchor="middle">{Math.round(scaleLenMeters)}m</text>
+                  
+                  {/* Text description */}
+                  <text x={scaleLenMeters / 2} y={scaleHeight * 2.8} fontSize={scaleHeight * 1.6} fontWeight="extrabold" fill="#1e293b" textAnchor="middle">ESCALA GRÁFICA</text>
+                </g>
+              )}
 
               {/* Polygon */}
               {visibleLayers.property && (
@@ -1794,12 +1869,13 @@ export function PlantViewer({
               <table className="w-full text-center border-collapse text-[9px] table-fixed">
                 <thead className="bg-[#e2e8f0] sticky top-0 shadow-sm">
                   <tr>
-                    <th className="w-[10%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-vertice', 'Vértice')}>{textOverrides['th-vertice'] || 'Vértice'}</th>
-                    <th className="w-[18%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-azimute', 'Azimute')}>{textOverrides['th-azimute'] || 'Azimute'}</th>
-                    <th className="w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-dist', 'Dist (m)')}>{textOverrides['th-dist'] || 'Dist (m)'}</th>
-                    <th className="w-[18%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-norte', 'Norte (m)')}>{textOverrides['th-norte'] || 'Norte (m)'}</th>
-                    <th className="w-[18%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-este', 'Este (m)')}>{textOverrides['th-este'] || 'Este (m)'}</th>
-                    <th className="w-[21%] border-b border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-conf', 'Confrontante')}>{textOverrides['th-conf'] || 'Confrontante'}</th>
+                    <th className="w-[8%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-vertice', 'Vértice')}>{textOverrides['th-vertice'] || 'Vértice'}</th>
+                    <th className="w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-azimute', 'Azimute')}>{textOverrides['th-azimute'] || 'Azimute'}</th>
+                    <th className="w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-rumo', 'Rumo')}>{textOverrides['th-rumo'] || 'Rumo'}</th>
+                    <th className="w-[12%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-dist', 'Dist (m)')}>{textOverrides['th-dist'] || 'Dist (m)'}</th>
+                    <th className="w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-norte', 'Norte (m)')}>{textOverrides['th-norte'] || 'Norte (m)'}</th>
+                    <th className="w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-este', 'Este (m)')}>{textOverrides['th-este'] || 'Este (m)'}</th>
+                    <th className="w-[18%] border-b border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-conf', 'Confrontante')}>{textOverrides['th-conf'] || 'Confrontante'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1807,6 +1883,7 @@ export function PlantViewer({
                     <tr key={i} className={`even:bg-[#f8fafc] ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : ''}`}>
                       <td className={`border-r py-1 px-1 font-medium ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.id}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.azimuthString}</td>
+                      <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.rumoString}</td>
                       <td className={`border-r py-1 px-1 font-mono font-bold ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.distance.toFixed(2)}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.n.toFixed(2)}</td>
                       <td className={`border-r py-1 px-1 font-mono ${i === data.segments.length - 1 ? 'border-b-2 border-b-[#1e293b]' : 'border-b border-[#e2e8f0]'}`}>{seg.start.e.toFixed(2)}</td>

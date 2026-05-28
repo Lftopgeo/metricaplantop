@@ -21,6 +21,7 @@ export interface Segment {
   distance: number;
   azimuth: number;
   azimuthString: string;
+  rumoString: string;
   confrontante?: Confrontante;
 }
 
@@ -60,6 +61,29 @@ export function formatAzimuth(decimalDegrees: number): string {
   return `${finalD.toString().padStart(2, '0')}°${finalM.toString().padStart(2, '0')}'${finalS.toString().padStart(2, '0')}"`;
 }
 
+// Calculate Rumo (bearing) from azimuth
+export function calculateRumo(azimuth: number): string {
+  let rumoDeg = 0;
+  let quad = '';
+
+  if (azimuth >= 0 && azimuth < 90) {
+    rumoDeg = azimuth;
+    quad = 'NE';
+  } else if (azimuth >= 90 && azimuth < 180) {
+    rumoDeg = 180 - azimuth;
+    quad = 'SE';
+  } else if (azimuth >= 180 && azimuth < 270) {
+    rumoDeg = azimuth - 180;
+    quad = 'SW';
+  } else if (azimuth >= 270 && azimuth < 360) {
+    rumoDeg = 360 - azimuth;
+    quad = 'NW';
+  }
+
+  const formatted = formatAzimuth(rumoDeg);
+  return `${quad[0]} ${formatted} ${quad[1]}`;
+}
+
 export function calculateAzimuthAndDistance(p1: Point, p2: Point) {
   const deltaE = p2.e - p1.e;
   const deltaN = p2.n - p1.n;
@@ -75,7 +99,8 @@ export function calculateAzimuthAndDistance(p1: Point, p2: Point) {
   return {
     distance,
     azimuth: azimuthDeg,
-    azimuthString: formatAzimuth(azimuthDeg)
+    azimuthString: formatAzimuth(azimuthDeg),
+    rumoString: calculateRumo(azimuthDeg)
   };
 }
 
@@ -104,8 +129,8 @@ export function processPoints(points: Point[], zone?: number, hemisphere?: 'N' |
     const start = points[i];
     const end = points[(i + 1) % points.length];
     
-    const { distance, azimuth, azimuthString } = calculateAzimuthAndDistance(start, end);
-    segments.push({ start, end, distance, azimuth, azimuthString });
+    const { distance, azimuth, azimuthString, rumoString } = calculateAzimuthAndDistance(start, end);
+    segments.push({ start, end, distance, azimuth, azimuthString, rumoString });
     perimeter += distance;
   }
 
