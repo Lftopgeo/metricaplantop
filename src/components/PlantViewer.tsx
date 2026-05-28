@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { PlantData, Segment, generateDXF, Drawing, CustomText, processPoints } from '../utils/geo';
-import { Download, Printer, FileCode, Map, FileText, Hand, Move, ZoomIn, ZoomOut, Type, Save, Circle, Square, Minus, Eraser, Layers, FileSpreadsheet } from 'lucide-react';
+import { Download, Printer, FileCode, Map, FileText, Hand, Move, ZoomIn, ZoomOut, Type, Save, Circle, Square, Minus, Eraser, Layers, FileSpreadsheet, Users } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import mapboxgl from 'mapbox-gl';
@@ -67,7 +67,16 @@ export function PlantViewer({
   const [bounds, setBounds] = useState({ minE: 0, maxE: 0, minN: 0, maxN: 0, padding: 50 });
 
   // Interactive Tools State
-  const [mode, setMode] = useState<'pan' | 'move' | 'add-text' | 'draw-circle' | 'draw-rectangle' | 'draw-polyline' | 'eraser'>('pan');
+  const [mode, setMode] = useState<'pan' | 'move' | 'add-text' | 'draw-circle' | 'draw-rectangle' | 'draw-polyline' | 'eraser' | 'set-confrontante-path'>('pan');
+  const [pathStartVertexId, setPathStartVertexId] = useState<string | null>(null);
+  const [pathEndVertexId, setPathEndVertexId] = useState<string | null>(null);
+  const [showConfrontanteModal, setShowConfrontanteModal] = useState<boolean>(false);
+  const [confrontanteForm, setConfrontanteForm] = useState({
+    nome: '',
+    matricula: '',
+    cns: '',
+    cpfCnpj: ''
+  });
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [isDragging, setIsDragging] = useState(false);
@@ -293,6 +302,58 @@ export function PlantViewer({
         {initialText ? displayText : children}
       </div>
     );
+  };
+
+  // Helper to get segment indices between start and end vertex
+  const getPathSegments = (startId: string | null, endId: string | null): number[] => {
+    if (!data || !startId || !endId) return [];
+    
+    const startIdx = data.points.findIndex(p => p.id === startId);
+    const endIdx = data.points.findIndex(p => p.id === endId);
+    if (startIdx === -1 || endIdx === -1) return [];
+
+    const segmentIndexes: number[] = [];
+    let currentIdx = startIdx;
+    let safeguard = 0; // prevent infinite loops
+    
+    while (currentIdx !== endIdx && safeguard < data.points.length * 2) {
+      segmentIndexes.push(currentIdx);
+      currentIdx = (currentIdx + 1) % data.points.length;
+      safeguard++;
+    }
+    return segmentIndexes;
+  };
+
+  // Helper to handle bulk update of confrontante path
+  const handleBulkConfrontanteSave = () => {
+    if (!data || !pathStartVertexId || !pathEndVertexId) return;
+    
+    const indexes = getPathSegments(pathStartVertexId, pathEndVertexId);
+    if (indexes.length === 0) return;
+
+    const newSegments = [...data.segments];
+    indexes.forEach(idx => {
+      newSegments[idx] = {
+        ...newSegments[idx],
+        confrontante: {
+          nome: confrontanteForm.nome,
+          matricula: confrontanteForm.matricula,
+          cns: confrontanteForm.cns,
+          cpfCnpj: confrontanteForm.cpfCnpj
+        }
+      };
+    });
+
+    setPlantData({
+      ...data,
+      segments: newSegments
+    });
+
+    // Reset state
+    setShowConfrontanteModal(false);
+    setPathStartVertexId(null);
+    setPathEndVertexId(null);
+    setMode('pan');
   };
 
   // Mouse Handlers
@@ -1120,6 +1181,35 @@ export function PlantViewer({
 
     <div className="flex-1 overflow-auto p-8 flex justify-center items-start relative">
 
+      {/* Floating Instructions for Confrontante Path Mode */}
+      {mode === 'set-confrontante-path' && (
+        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-slate-900/95 backdrop-blur text-white px-6 py-3.5 rounded-xl shadow-2xl border border-slate-700/80 z-30 flex items-center gap-4 animate-fade-in max-w-lg">
+          <div className="p-2 bg-orange-500/20 rounded-lg border border-orange-500/30">
+            <Users className="w-5 h-5 text-orange-400" />
+          </div>
+          <div className="text-sm font-medium flex-1">
+            {!pathStartVertexId ? (
+              <span className="text-slate-200">Selecione o <strong className="text-orange-400 font-semibold">vértice inicial</strong> do trecho no mapa para começar.</span>
+            ) : (
+              <span className="text-slate-200">Vértice inicial: <strong className="text-orange-400 font-semibold">{pathStartVertexId}</strong>. Agora selecione o <strong className="text-orange-400 font-semibold">vértice final</strong> para fechar o trecho.</span>
+            )}
+          </div>
+          <button
+            onClick={() => {
+              setMode('pan');
+              setPathStartVertexId(null);
+              setPathEndVertexId(null);
+            }}
+            className="text-slate-400 hover:text-white hover:bg-white/10 rounded-lg p-1.5 transition-colors"
+            title="Cancelar"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+
       {/* Floating Toolbar */}
       <div className="absolute top-12 left-12 flex flex-col gap-2 bg-white p-2 rounded-md shadow-lg border border-slate-200 z-20">
         <button
@@ -1191,6 +1281,19 @@ export function PlantViewer({
           title="Apagar Elementos (Vértices, Desenhos, Textos)"
         >
           <Eraser className="w-5 h-5" />
+        </button>
+
+        <button
+          onClick={() => {
+            setMode('set-confrontante-path');
+            setPathStartVertexId(null);
+            setPathEndVertexId(null);
+            cancelPolyline();
+          }}
+          className={`p-2 rounded transition-colors ${mode === 'set-confrontante-path' ? 'bg-orange-100 text-orange-700' : 'text-slate-600 hover:bg-slate-100'}`}
+          title="Definir Confrontante por Trecho"
+        >
+          <Users className="w-5 h-5" />
         </button>
 
         {/* Polyline controls */}
@@ -1524,6 +1627,28 @@ export function PlantViewer({
                 />
               )}
 
+              {/* Highlighted Path Segments for Bulk Confrontante Tool */}
+              {mode === 'set-confrontante-path' && pathStartVertexId && pathEndVertexId && (() => {
+                const idxs = getPathSegments(pathStartVertexId, pathEndVertexId);
+                return idxs.map(idx => {
+                  const startPt = points[idx];
+                  const endPt = points[(idx + 1) % points.length];
+                  if (!startPt || !endPt) return null;
+                  return (
+                    <line 
+                      key={`highlight-${idx}`}
+                      x1={startPt.x} y1={startPt.y}
+                      x2={endPt.x} y2={endPt.y}
+                      stroke="#f43f5e"
+                      strokeWidth={baseTextSize * 0.25}
+                      strokeLinecap="round"
+                      className="opacity-80"
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  );
+                });
+              })()}
+
               {/* Area Text - Center of Polygon */}
               {visibleLayers.property && points.length > 0 && (() => {
                 const centroidX = points.reduce((sum, p) => sum + p.x, 0) / points.length;
@@ -1562,14 +1687,46 @@ export function PlantViewer({
                     <circle 
                       cx={p.x} cy={p.y} r={baseTextSize * 0.8 * vertexScaleFactor} 
                       fill="transparent"
-                      className="cursor-not-allowed"
-                      onClick={(e) => handleEraserClick(e, { type: 'vertex', id: p.id })}
+                      className={mode === 'set-confrontante-path' ? 'cursor-pointer hover:fill-indigo-500/20' : mode === 'eraser' ? 'cursor-not-allowed' : 'cursor-default'}
+                      onClick={(e) => {
+                        if (mode === 'eraser') {
+                          handleEraserClick(e, { type: 'vertex', id: p.id });
+                        } else if (mode === 'set-confrontante-path') {
+                          e.stopPropagation();
+                          if (!pathStartVertexId) {
+                            setPathStartVertexId(p.id);
+                          } else if (!pathEndVertexId && p.id !== pathStartVertexId) {
+                            setPathEndVertexId(p.id);
+                            // Populate form with existing data of first segment in path (if any)
+                            const startIdx = data.points.findIndex(pt => pt.id === pathStartVertexId);
+                            const existingConf = data.segments[startIdx]?.confrontante;
+                            setConfrontanteForm({
+                              nome: existingConf?.nome || '',
+                              matricula: existingConf?.matricula || '',
+                              cns: existingConf?.cns || '',
+                              cpfCnpj: existingConf?.cpfCnpj || ''
+                            });
+                            setShowConfrontanteModal(true);
+                          }
+                        }
+                      }}
                     />
                     <circle 
                       cx={p.x} cy={p.y} r={baseTextSize * 0.4 * vertexScaleFactor} 
                       fill="#ef4444" 
                       style={{ pointerEvents: 'none' }}
                     />
+                    {/* Glowing highlight for start/end path vertices */}
+                    {(p.id === pathStartVertexId || p.id === pathEndVertexId) && (
+                      <circle 
+                        cx={p.x} cy={p.y} r={baseTextSize * 0.8 * vertexScaleFactor} 
+                        fill="none" 
+                        stroke="#f43f5e" 
+                        strokeWidth={baseTextSize * 0.2}
+                        className="animate-pulse"
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    )}
                     <text
                       x={p.x + baseTextSize * 0.8 + offset.x}
                       y={p.y - baseTextSize * 0.8 + offset.y}
@@ -2202,6 +2359,123 @@ export function PlantViewer({
       </div>
     </div>
   </div>
+
+  {/* Bulk Confrontante Edit Modal */}
+  {showConfrontanteModal && (
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-200">
+        {/* Modal Header */}
+        <div className="bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-4 text-white">
+          <h3 className="text-lg font-bold flex items-center gap-2">
+            <Users className="w-5 h-5 text-amber-100" />
+            Definir Confrontante por Trecho
+          </h3>
+          <p className="text-xs text-orange-50/90 mt-1">
+            Aplica as informações abaixo a todos os segmentos no intervalo selecionado.
+          </p>
+        </div>
+        
+        {/* Modal Body */}
+        <div className="p-6 space-y-4">
+          {/* Path details info box */}
+          {pathStartVertexId && pathEndVertexId && data && (
+            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs text-slate-600">
+              <div className="font-semibold text-slate-700 mb-1">Caminho selecionado:</div>
+              <div className="font-mono text-indigo-600 bg-indigo-50/50 p-2 rounded border border-indigo-100/50 max-h-20 overflow-y-auto break-all">
+                {(() => {
+                  const idxs = getPathSegments(pathStartVertexId, pathEndVertexId);
+                  if (idxs.length === 0) return '';
+                  return [...idxs.map(idx => data.points[idx].id), data.points[(idxs[idxs.length - 1] + 1) % data.points.length].id].join(' → ');
+                })()}
+              </div>
+              <div className="mt-1.5 text-slate-500">
+                Total de {getPathSegments(pathStartVertexId, pathEndVertexId).length} trecho(s).
+              </div>
+            </div>
+          )}
+
+          {/* Form Fields */}
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                Nome do Proprietário / Confrontante
+              </label>
+              <input
+                type="text"
+                className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all placeholder:text-slate-400"
+                placeholder="Ex: João da Silva"
+                value={confrontanteForm.nome}
+                onChange={(e) => setConfrontanteForm(prev => ({ ...prev, nome: e.target.value }))}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                  Matrícula
+                </label>
+                <input
+                  type="text"
+                  className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all placeholder:text-slate-400"
+                  placeholder="Ex: 12.345"
+                  value={confrontanteForm.matricula}
+                  onChange={(e) => setConfrontanteForm(prev => ({ ...prev, matricula: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                  Código CNS
+                </label>
+                <input
+                  type="text"
+                  className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all placeholder:text-slate-400"
+                  placeholder="Ex: 01.234-5"
+                  value={confrontanteForm.cns}
+                  onChange={(e) => setConfrontanteForm(prev => ({ ...prev, cns: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                CPF / CNPJ
+              </label>
+              <input
+                type="text"
+                className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all placeholder:text-slate-400"
+                placeholder="Ex: 000.000.000-00"
+                value={confrontanteForm.cpfCnpj}
+                onChange={(e) => setConfrontanteForm(prev => ({ ...prev, cpfCnpj: e.target.value }))}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Modal Actions */}
+        <div className="bg-slate-50 px-6 py-4 flex items-center justify-end gap-3 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => {
+              setShowConfrontanteModal(false);
+              setPathStartVertexId(null);
+              setPathEndVertexId(null);
+              setMode('pan');
+            }}
+            className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-all"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={handleBulkConfrontanteSave}
+            className="px-5 py-2 text-sm font-medium text-white bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 rounded-xl shadow-md hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-orange-500/50"
+          >
+            Salvar Alterações
+          </button>
+        </div>
+      </div>
+    </div>
+  )}
 </div>
 );
 }
