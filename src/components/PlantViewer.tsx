@@ -794,11 +794,10 @@ export function PlantViewer({
         }
         break;
       case 'label':
-        setTextOverrides(prev => {
-          const next = { ...prev };
-          delete next[target.id];
-          return next;
-        });
+        setTextOverrides(prev => ({
+          ...prev,
+          [target.id]: ""
+        }));
         break;
     }
   };
@@ -1842,7 +1841,7 @@ export function PlantViewer({
                 const isEraser = mode === 'eraser';
                 const isSelected = selectedId === drawing.id;
                 const strokeColor = drawing.color || (isEraser ? "#ef4444" : "#1e293b");
-                const fillColor = drawing.hatchType ? (drawing.hatchType === 'solid' ? drawing.color : `url(#hatch-${drawing.hatchType})`) : 'none';
+                const fillColor = drawing.hatchType ? (drawing.hatchType === 'solid' ? drawing.color : `url(#hatch-${drawing.hatchType})`) : (isEraser ? 'transparent' : 'none');
                 
                 const commonProps = {
                   onClick: isEraser ? (e: React.MouseEvent) => {
@@ -1855,6 +1854,8 @@ export function PlantViewer({
                   }
                 };
 
+                const actualFillColor = fillColor === 'none' ? 'transparent' : fillColor;
+
                 if (drawing.type === 'circle') {
                   return (
                     <circle
@@ -1862,7 +1863,7 @@ export function PlantViewer({
                       cx={drawing.data.cx}
                       cy={drawing.data.cy}
                       r={drawing.data.r}
-                      fill={fillColor}
+                      fill={actualFillColor}
                       fillOpacity={drawing.fillOpacity || 0.5}
                       stroke={strokeColor}
                       strokeWidth={drawing.strokeWidth + (isSelected ? 1 : 0)}
@@ -1877,7 +1878,7 @@ export function PlantViewer({
                       y={drawing.data.y}
                       width={drawing.data.width}
                       height={drawing.data.height}
-                      fill={fillColor}
+                      fill={actualFillColor}
                       fillOpacity={drawing.fillOpacity || 0.5}
                       stroke={strokeColor}
                       strokeWidth={drawing.strokeWidth + (isSelected ? 1 : 0)}
@@ -1886,14 +1887,26 @@ export function PlantViewer({
                   );
                 } else if (drawing.type === 'polyline') {
                   return (
-                    <polyline
-                      key={drawing.id}
-                      points={drawing.data.points.map((pt: {x: number, y: number}) => `${pt.x},${pt.y}`).join(' ')}
-                      fill="none"
-                      stroke={strokeColor}
-                      strokeWidth={drawing.strokeWidth + (isSelected ? 1 : 0)}
-                      {...commonProps}
-                    />
+                    <g key={drawing.id}>
+                      {/* Thick invisible click-target line to make it extremely easy to click/erase */}
+                      <polyline
+                        points={drawing.data.points.map((pt: {x: number, y: number}) => `${pt.x},${pt.y}`).join(' ')}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={Math.max(24, drawing.strokeWidth + 12)}
+                        onClick={commonProps.onClick}
+                        className={commonProps.className}
+                        style={{ pointerEvents: 'all' }}
+                      />
+                      <polyline
+                        points={drawing.data.points.map((pt: {x: number, y: number}) => `${pt.x},${pt.y}`).join(' ')}
+                        fill="none"
+                        stroke={strokeColor}
+                        strokeWidth={drawing.strokeWidth + (isSelected ? 1 : 0)}
+                        {...commonProps}
+                        style={{ ...commonProps.style, pointerEvents: 'none' }}
+                      />
+                    </g>
                   );
                 }
                 return null;
@@ -2017,8 +2030,9 @@ export function PlantViewer({
           {visibleLayers.tables && (
             <div className="flex-1 overflow-hidden flex flex-col border-2 border-[#1e293b] rounded-lg mb-4 overflow-hidden">
             <div 
-              className="bg-[#6b7280] font-bold text-center py-1 text-white text-sm cursor-pointer"
+              className={`bg-[#6b7280] font-bold text-center py-1 text-white text-sm cursor-pointer ${mode === 'eraser' ? 'hover:bg-red-600 transition-colors' : ''}`}
               onDoubleClick={(e) => handleTextDoubleClick(e, 'table-title', 'TABELA DE COORDENADAS E CONFRONTAÇÕES')}
+              onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'table-title' }); }}
             >
               {textOverrides['table-title'] || 'TABELA DE COORDENADAS E CONFRONTAÇÕES'}
             </div>
@@ -2026,12 +2040,12 @@ export function PlantViewer({
               <table className="w-full text-center border-collapse text-[9px] table-fixed">
                 <thead className="bg-[#e2e8f0] sticky top-0 shadow-sm">
                   <tr>
-                    <th className="w-[10%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-vertice', 'Vértice')}>{textOverrides['th-vertice'] || 'Vértice'}</th>
-                    <th className="w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-azimute', 'Azimute')}>{textOverrides['th-azimute'] || 'Azimute'}</th>
-                    <th className="w-[13%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-dist', 'Dist (m)')}>{textOverrides['th-dist'] || 'Dist (m)'}</th>
-                    <th className="w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-norte', 'Norte (m)')}>{textOverrides['th-norte'] || 'Norte (m)'}</th>
-                    <th className="w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-este', 'Este (m)')}>{textOverrides['th-este'] || 'Este (m)'}</th>
-                    <th className="w-[30%] border-b border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'th-conf', 'Confrontante')}>{textOverrides['th-conf'] || 'Confrontante'}</th>
+                    <th className={`w-[10%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'th-vertice', 'Vértice')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'th-vertice' }); }}>{textOverrides['th-vertice'] || 'Vértice'}</th>
+                    <th className={`w-[15%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'th-azimute', 'Azimute')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'th-azimute' }); }}>{textOverrides['th-azimute'] || 'Azimute'}</th>
+                    <th className={`w-[13%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'th-dist', 'Dist (m)')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'th-dist' }); }}>{textOverrides['th-dist'] || 'Dist (m)'}</th>
+                    <th className={`w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'th-norte', 'Norte (m)')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'th-norte' }); }}>{textOverrides['th-norte'] || 'Norte (m)'}</th>
+                    <th className={`w-[16%] border-b border-r border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'th-este', 'Este (m)')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'th-este' }); }}>{textOverrides['th-este'] || 'Este (m)'}</th>
+                    <th className={`w-[30%] border-b border-[#cbd5e1] py-1 px-0.5 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'th-conf', 'Confrontante')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'th-conf' }); }}>{textOverrides['th-conf'] || 'Confrontante'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2059,8 +2073,9 @@ export function PlantViewer({
           {visibleLayers.legend && (
             <div className="border-2 border-[#1e293b] rounded-lg mb-4 overflow-hidden">
             <div 
-              className="bg-[#6b7280] font-bold text-center py-1 text-white text-sm cursor-pointer"
+              className={`bg-[#6b7280] font-bold text-center py-1 text-white text-sm cursor-pointer ${mode === 'eraser' ? 'hover:bg-red-600 transition-colors' : ''}`}
               onDoubleClick={(e) => handleTextDoubleClick(e, 'legend-title', 'LEGENDA')}
+              onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'legend-title' }); }}
             >
               {textOverrides['legend-title'] || 'LEGENDA'}
             </div>
@@ -2068,35 +2083,35 @@ export function PlantViewer({
               {/* Polygon Area */}
               <div className="flex items-center gap-3">
                 <div className="w-8 h-5 bg-[rgba(79,70,229,0.3)] border-2 border-[#1e293b] rounded-sm"></div>
-                <span className="text-[10px] font-medium cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-area', 'Área do Imóvel')}>{textOverrides['leg-area'] || 'Área do Imóvel'}</span>
+                <span className={`text-[10px] font-medium cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-area', 'Área do Imóvel')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'leg-area' }); }}>{textOverrides['leg-area'] || 'Área do Imóvel'}</span>
               </div>
               {/* Vertex Point */}
               <div className="flex items-center gap-3">
                 <div className="w-8 flex justify-center">
                   <div className="w-4 h-4 bg-[#ef4444] rounded-full border border-[#991b1b]"></div>
                 </div>
-                <span className="text-[10px] font-medium cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-vert', 'Vértice (Marco/Estaca)')}>{textOverrides['leg-vert'] || 'Vértice (Marco/Estaca)'}</span>
+                <span className={`text-[10px] font-medium cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-vert', 'Vértice (Marco/Estaca)')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'leg-vert' }); }}>{textOverrides['leg-vert'] || 'Vértice (Marco/Estaca)'}</span>
               </div>
               {/* Boundary Line */}
               <div className="flex items-center gap-3">
                 <div className="w-8 flex justify-center">
                   <div className="w-full h-0.5 bg-[#1e293b]"></div>
                 </div>
-                <span className="text-[10px] font-medium cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-lim', 'Limite do Imóvel')}>{textOverrides['leg-lim'] || 'Limite do Imóvel'}</span>
+                <span className={`text-[10px] font-medium cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-lim', 'Limite do Imóvel')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'leg-lim' }); }}>{textOverrides['leg-lim'] || 'Limite do Imóvel'}</span>
               </div>
               {/* Distance/Azimuth */}
               <div className="flex items-center gap-3">
                 <div className="w-8 flex justify-center">
                   <span className="text-[8px] font-mono text-[#475569]">00.00m</span>
                 </div>
-                <span className="text-[10px] font-medium cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-dist', 'Distância (metros)')}>{textOverrides['leg-dist'] || 'Distância (metros)'}</span>
+                <span className={`text-[10px] font-medium cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-dist', 'Distância (metros)')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'leg-dist' }); }}>{textOverrides['leg-dist'] || 'Distância (metros)'}</span>
               </div>
               {/* Azimuth */}
               <div className="flex items-center gap-3">
                 <div className="w-8 flex justify-center">
                   <span className="text-[7px] font-mono text-[#475569]">00°00\'00"</span>
                 </div>
-                <span className="text-[10px] font-medium cursor-pointer" onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-az', 'Azimute')}>{textOverrides['leg-az'] || 'Azimute'}</span>
+                <span className={`text-[10px] font-medium cursor-pointer ${mode === 'eraser' ? 'hover:text-red-500 hover:line-through transition-colors' : ''}`} onDoubleClick={(e) => handleTextDoubleClick(e, 'leg-az', 'Azimute')} onClick={(e) => { if (mode === 'eraser') handleEraserClick(e as any, { type: 'label', id: 'leg-az' }); }}>{textOverrides['leg-az'] || 'Azimute'}</span>
               </div>
             </div>
           </div>
