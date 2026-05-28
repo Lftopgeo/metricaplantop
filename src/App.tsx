@@ -337,7 +337,7 @@ export default function App() {
           visibleLayers={visibleLayers}
           setVisibleLayers={setVisibleLayers}
           showSatellite={showSatellite}
-          mapboxToken="pk.eyJ1IjoibGZ0b3BnZW8iLCJhIjoiY21uM2h1dGxzMWlhMzJycTIzanM4NDY5YSJ9.1OaunimPVI-JZJWNnEPkAw"
+          mapboxToken={import.meta.env.VITE_MAPBOX_TOKEN}
         />
       </div>
     </div>
