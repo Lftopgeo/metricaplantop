@@ -93,9 +93,10 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
       const elevationDifference = elevationMax - elevationMin;
 
       // 3. Marching Squares for levels
+      const equidist = Number(selectedEquidistance) || 5;
       const levels: number[] = [];
-      const startLevel = Math.ceil(elevationMin / selectedEquidistance) * selectedEquidistance;
-      for (let lvl = startLevel; lvl <= elevationMax; lvl += selectedEquidistance) {
+      const startLevel = Math.ceil(elevationMin / equidist) * equidist;
+      for (let lvl = startLevel; lvl <= elevationMax; lvl += equidist) {
         levels.push(lvl);
       }
 
@@ -129,10 +130,16 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
 
             if (index === 0 || index === 15) continue;
 
-            const getTopInt = (): [number, number] => [E_c + ((L - v_TL) / (v_TR - v_TL)) * (E_c1 - E_c), N_r1];
-            const getRightInt = (): [number, number] => [E_c1, N_r1 + ((L - v_TR) / (v_BR - v_TR)) * (N_r - N_r1)];
-            const getBottomInt = (): [number, number] => [E_c1 + ((L - v_BR) / (v_BL - v_BR)) * (E_c - E_c1), N_r];
-            const getLeftInt = (): [number, number] => [E_c, N_r + ((L - v_BL) / (v_TL - v_BL)) * (N_r1 - N_r)];
+            const interpolate = (valA: number, valB: number, target: number): number => {
+              const diff = valB - valA;
+              if (Math.abs(diff) < 1e-9) return 0.5;
+              return (target - valA) / diff;
+            };
+
+            const getTopInt = (): [number, number] => [E_c + interpolate(v_TL, v_TR, L) * (E_c1 - E_c), N_r1];
+            const getRightInt = (): [number, number] => [E_c1, N_r1 + interpolate(v_TR, v_BR, L) * (N_r - N_r1)];
+            const getBottomInt = (): [number, number] => [E_c1 + interpolate(v_BR, v_BL, L) * (E_c - E_c1), N_r];
+            const getLeftInt = (): [number, number] => [E_c, N_r + interpolate(v_BL, v_TL, L) * (N_r1 - N_r)];
 
             let cellSegments: [number, number][][] = [];
 
@@ -194,7 +201,7 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
 
       if (setTerrainAnalysis) {
         setTerrainAnalysis({
-          equidistance: selectedEquidistance,
+          equidistance: equidist,
           elevationMin,
           elevationMax,
           elevationDifference,
@@ -735,7 +742,7 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
                     <div className="col-span-2">
                       <span className="text-slate-500 block">Curvas geradas:</span>
                       <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-md inline-block mt-1 font-mono">
-                        {terrainAnalysis.contours.reduce((sum: number, c: any) => sum + c.segments.length, 0)} segmento(s) em {terrainAnalysis.contours.length} curva(s)
+                        {(terrainAnalysis.contours || []).reduce((sum: number, c: any) => sum + (c.segments || []).length, 0)} segmento(s) em {(terrainAnalysis.contours || []).length} curva(s)
                       </span>
                     </div>
                   </div>

@@ -224,9 +224,10 @@ export function PlantViewer({
     const { contours, equidistance } = terrainAnalysis;
     const lineElements: React.ReactNode[] = [];
     const textElements: React.ReactNode[] = [];
+    const eq = Number(equidistance) || 5;
 
-    contours.forEach((contour: any, contourIdx: number) => {
-      const isMaster = Math.round(contour.level) % (5 * equidistance) === 0;
+    (contours || []).forEach((contour: any, contourIdx: number) => {
+      const isMaster = Math.round(contour.level) % (5 * eq) === 0;
       
       const strokeColor = isMaster ? '#783d19' : '#b97a57';
       const strokeWidth = isMaster ? baseTextSize * 0.18 : baseTextSize * 0.08;
