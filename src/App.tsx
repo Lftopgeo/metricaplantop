@@ -19,7 +19,7 @@ import {
   ChevronRight,
   FolderOpen
 } from 'lucide-react';
-import { saveProject, deleteProject, getProjectList, CustomText, Offset, saveRevision, Revision, ProjectMeta } from './utils/storage';
+import { saveProject, deleteProject, getProjectList, CustomText, Offset, saveRevision, Revision, ProjectMeta, TerrainAnalysis } from './utils/storage';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<'dashboard' | 'create_project' | 'project_list'>('dashboard');
@@ -53,6 +53,7 @@ export default function App() {
   const [textOffsets, setTextOffsets] = useState<Record<string, Offset>>({});
   const [drawings, setDrawings] = useState<any[]>([]);
   const [thumbnail, setThumbnail] = useState<string | undefined>(undefined);
+  const [terrainAnalysis, setTerrainAnalysis] = useState<TerrainAnalysis | null>(null);
   const [titleBlockStyle, setTitleBlockStyle] = useState({
     color: '#000000',
     thickness: 0.2
@@ -107,10 +108,11 @@ export default function App() {
         titleBlockStyle,
         vertexScaleFactor,
         visibleLayers,
-        thumbnail
+        thumbnail,
+        terrainAnalysis: terrainAnalysis || undefined
       });
     }
-  }, [activeProjectId, plantData, titleData, textOverrides, customTexts, textOffsets, drawings, polygonStyle, vertexScaleFactor, visibleLayers, thumbnail]);
+  }, [activeProjectId, plantData, titleData, textOverrides, customTexts, textOffsets, drawings, polygonStyle, vertexScaleFactor, visibleLayers, thumbnail, terrainAnalysis]);
 
   // Auto-revision logic (Debounced)
   useEffect(() => {
@@ -130,13 +132,14 @@ export default function App() {
           titleBlockStyle,
           vertexScaleFactor,
           visibleLayers,
-          thumbnail
+          thumbnail,
+          terrainAnalysis: terrainAnalysis || undefined
         });
       }, 5000);
 
       return () => clearTimeout(timer);
     }
-  }, [activeProjectId, plantData, titleData, textOverrides, customTexts, textOffsets, drawings, polygonStyle, vertexScaleFactor, visibleLayers, thumbnail]);
+  }, [activeProjectId, plantData, titleData, textOverrides, customTexts, textOffsets, drawings, polygonStyle, vertexScaleFactor, visibleLayers, thumbnail, terrainAnalysis]);
 
   const handleExportAutoplan = () => {
     if (!activeProjectId || !plantData) return;
@@ -154,7 +157,8 @@ export default function App() {
       titleBlockStyle,
       vertexScaleFactor,
       visibleLayers,
-      thumbnail
+      thumbnail,
+      terrainAnalysis: terrainAnalysis || undefined
     };
     const jsonStr = JSON.stringify(projectToExport, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -219,6 +223,7 @@ export default function App() {
         grid: true
       });
       setThumbnail(undefined);
+      setTerrainAnalysis(null);
 
       // Reset Form fields to defaults depending on Project Type
       setTitleData({
@@ -264,6 +269,7 @@ export default function App() {
     if (project.vertexScaleFactor !== undefined) setVertexScaleFactor(project.vertexScaleFactor);
     if (project.visibleLayers) setVisibleLayers(project.visibleLayers);
     setThumbnail(project.thumbnail);
+    setTerrainAnalysis(project.terrainAnalysis || null);
   };
 
   const handleUpdateConfrontante = (index: number, confrontanteData: Confrontante) => {
@@ -315,6 +321,8 @@ export default function App() {
           onRollback={(revision) => handleProjectLoad(revision.data)}
           showSatellite={showSatellite}
           setShowSatellite={setShowSatellite}
+          terrainAnalysis={terrainAnalysis}
+          setTerrainAnalysis={setTerrainAnalysis}
         />
 
         <div className="flex-1 flex flex-col relative">
@@ -405,6 +413,8 @@ export default function App() {
             setVisibleLayers={setVisibleLayers}
             showSatellite={showSatellite}
             mapboxToken={import.meta.env.VITE_MAPBOX_TOKEN}
+            terrainAnalysis={terrainAnalysis}
+            setTerrainAnalysis={setTerrainAnalysis}
           />
         </div>
       </div>

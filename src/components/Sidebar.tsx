@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Upload, FileText, Map, Settings, Users, Plus, Trash2, History, RotateCcw, Layers } from 'lucide-react';
-import { PlantData } from '../utils/geo';
+import { Upload, FileText, Map, Settings, Users, Plus, Trash2, History, RotateCcw, Layers, Download } from 'lucide-react';
+import { PlantData, convertUTMtoWGS84 } from '../utils/geo';
 import { Revision, getRevisions } from '../utils/storage';
 
 interface SidebarProps {
@@ -13,11 +13,264 @@ interface SidebarProps {
   onRollback?: (revision: Revision) => void;
   showSatellite?: boolean;
   setShowSatellite?: (show: boolean) => void;
+  terrainAnalysis?: any;
+  setTerrainAnalysis?: (data: any) => void;
 }
 
-export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, plantData, onUpdateConfrontante, activeProjectId, onRollback, showSatellite, setShowSatellite }: SidebarProps) {
-  const [activeTab, setActiveTab] = useState<'data' | 'title' | 'confrontantes' | 'history'>('title');
+export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, plantData, onUpdateConfrontante, activeProjectId, onRollback, showSatellite, setShowSatellite, terrainAnalysis, setTerrainAnalysis }: SidebarProps) {
+  const [activeTab, setActiveTab] = useState<'data' | 'title' | 'confrontantes' | 'history' | 'terrain'>('title');
   const [revisions, setRevisions] = useState<Revision[]>([]);
+  
+  const [selectedEquidistance, setSelectedEquidistance] = useState<number>(5);
+  const [isTerrainLoading, setIsTerrainLoading] = useState<boolean>(false);
+
+  const generateContourAnalysis = async () => {
+    if (!plantData) return;
+    setIsTerrainLoading(true);
+
+    try {
+      // 1. Bounds of points
+      let minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity;
+      plantData.points.forEach(p => {
+        if (p.e < minE) minE = p.e;
+        if (p.e > maxE) maxE = p.e;
+        if (p.n < minN) minN = p.n;
+        if (p.n > maxN) maxN = p.n;
+      });
+
+      const widthE = maxE - minE;
+      const heightN = maxN - minN;
+      const totalPoints = 400;
+      const aspectRatio = widthE / heightN;
+      
+      let cols = Math.round(Math.sqrt(totalPoints * aspectRatio));
+      let rows = Math.round(Math.sqrt(totalPoints / aspectRatio));
+      cols = Math.max(10, Math.min(25, cols));
+      rows = Math.max(10, Math.min(25, rows));
+
+      const latitudes: number[] = [];
+      const longitudes: number[] = [];
+      const gridCoords: { e: number, n: number }[] = [];
+
+      for (let r = 0; r < rows; r++) {
+        const n = minN + (r / (rows - 1)) * (maxN - minN);
+        for (let c = 0; c < cols; c++) {
+          const e = minE + (c / (cols - 1)) * (maxE - minE);
+          gridCoords.push({ e, n });
+          const wgs = convertUTMtoWGS84(e, n, plantData.zone || 24, plantData.hemisphere || 'S');
+          latitudes.push(wgs.lat);
+          longitudes.push(wgs.lng);
+        }
+      }
+
+      // 2. Fetch in batches
+      const batchSize = 100;
+      const elevations: number[] = [];
+      
+      for (let i = 0; i < gridCoords.length; i += batchSize) {
+        const latBatch = latitudes.slice(i, i + batchSize);
+        const lngBatch = longitudes.slice(i, i + batchSize);
+        const url = `https://api.open-meteo.com/v1/elevation?latitude=${latBatch.join(',')}&longitude=${lngBatch.join(',')}`;
+        const res = await fetch(url);
+        const result = await res.json();
+        if (result && result.elevation) {
+          elevations.push(...result.elevation);
+        } else {
+          throw new Error("Resposta da API de altitude inválida");
+        }
+      }
+
+      // Reconstruct 2D grid
+      const grid: number[][] = [];
+      for (let r = 0; r < rows; r++) {
+        grid.push(elevations.slice(r * cols, (r + 1) * cols));
+      }
+
+      // Elevation bounds
+      const validElevs = elevations.filter(val => val !== null && !isNaN(val));
+      const elevationMin = Math.min(...validElevs);
+      const elevationMax = Math.max(...validElevs);
+      const elevationDifference = elevationMax - elevationMin;
+
+      // 3. Marching Squares for levels
+      const levels: number[] = [];
+      const startLevel = Math.ceil(elevationMin / selectedEquidistance) * selectedEquidistance;
+      for (let lvl = startLevel; lvl <= elevationMax; lvl += selectedEquidistance) {
+        levels.push(lvl);
+      }
+
+      const xCoords = Array.from({ length: cols }, (_, c) => minE + (c / (cols - 1)) * widthE);
+      const yCoords = Array.from({ length: rows }, (_, r) => minN + (r / (rows - 1)) * heightN);
+
+      const contours: { level: number, segments: [number, number][][] }[] = [];
+
+      levels.forEach(L => {
+        const segments: [number, number][][] = [];
+
+        for (let r = 0; r < rows - 1; r++) {
+          const N_r = yCoords[r];
+          const N_r1 = yCoords[r + 1];
+
+          for (let c = 0; c < cols - 1; c++) {
+            const E_c = xCoords[c];
+            const E_c1 = xCoords[c + 1];
+
+            const v_BL = grid[r][c];
+            const v_BR = grid[r][c+1];
+            const v_TR = grid[r+1][c+1];
+            const v_TL = grid[r+1][c];
+
+            const bl_above = v_BL >= L ? 1 : 0;
+            const br_above = v_BR >= L ? 1 : 0;
+            const tr_above = v_TR >= L ? 1 : 0;
+            const tl_above = v_TL >= L ? 1 : 0;
+
+            const index = (tl_above << 3) | (tr_above << 2) | (br_above << 1) | bl_above;
+
+            if (index === 0 || index === 15) continue;
+
+            const getTopInt = (): [number, number] => [E_c + ((L - v_TL) / (v_TR - v_TL)) * (E_c1 - E_c), N_r1];
+            const getRightInt = (): [number, number] => [E_c1, N_r1 + ((L - v_TR) / (v_BR - v_TR)) * (N_r - N_r1)];
+            const getBottomInt = (): [number, number] => [E_c1 + ((L - v_BR) / (v_BL - v_BR)) * (E_c - E_c1), N_r];
+            const getLeftInt = (): [number, number] => [E_c, N_r + ((L - v_BL) / (v_TL - v_BL)) * (N_r1 - N_r)];
+
+            let cellSegments: [number, number][][] = [];
+
+            switch (index) {
+              case 1: // BL
+                cellSegments.push([getLeftInt(), getBottomInt()]);
+                break;
+              case 2: // BR
+                cellSegments.push([getBottomInt(), getRightInt()]);
+                break;
+              case 3: // BL, BR
+                cellSegments.push([getLeftInt(), getRightInt()]);
+                break;
+              case 4: // TR
+                cellSegments.push([getTopInt(), getRightInt()]);
+                break;
+              case 5: // BL, TR (Saddle)
+                cellSegments.push([getTopInt(), getRightInt()]);
+                cellSegments.push([getBottomInt(), getLeftInt()]);
+                break;
+              case 6: // BR, TR
+                cellSegments.push([getTopInt(), getBottomInt()]);
+                break;
+              case 7: // BL, BR, TR
+                cellSegments.push([getLeftInt(), getTopInt()]);
+                break;
+              case 8: // TL
+                cellSegments.push([getLeftInt(), getTopInt()]);
+                break;
+              case 9: // BL, TL
+                cellSegments.push([getTopInt(), getBottomInt()]);
+                break;
+              case 10: // BR, TL (Saddle)
+                cellSegments.push([getLeftInt(), getBottomInt()]);
+                cellSegments.push([getTopInt(), getRightInt()]);
+                break;
+              case 11: // BL, BR, TL
+                cellSegments.push([getTopInt(), getRightInt()]);
+                break;
+              case 12: // TR, TL
+                cellSegments.push([getLeftInt(), getRightInt()]);
+                break;
+              case 13: // BL, TR, TL
+                cellSegments.push([getBottomInt(), getRightInt()]);
+                break;
+              case 14: // BR, TR, TL
+                cellSegments.push([getLeftInt(), getBottomInt()]);
+                break;
+            }
+
+            segments.push(...cellSegments);
+          }
+        }
+
+        if (segments.length > 0) {
+          contours.push({ level: L, segments });
+        }
+      });
+
+      if (setTerrainAnalysis) {
+        setTerrainAnalysis({
+          equidistance: selectedEquidistance,
+          elevationMin,
+          elevationMax,
+          elevationDifference,
+          contoursCount: contours.length,
+          grid,
+          xCoords,
+          yCoords,
+          contours,
+          showContours: true,
+          showSlope: false,
+          showHillshade: false,
+          includeInMemorial: true
+        });
+      }
+    } catch (e: any) {
+      console.error(e);
+      alert("Erro ao calcular curvas de nível: " + e.message);
+    } finally {
+      setIsTerrainLoading(false);
+    }
+  };
+
+  const handleExportGeoJSON = () => {
+    if (!terrainAnalysis || !plantData) return;
+
+    const features = [];
+
+    for (const contour of terrainAnalysis.contours) {
+      const coordinatesWGS84: [number, number][][] = [];
+
+      for (const seg of contour.segments) {
+        const pt1 = convertUTMtoWGS84(seg[0][0], seg[0][1], plantData.zone || 24, plantData.hemisphere || 'S');
+        const pt2 = convertUTMtoWGS84(seg[1][0], seg[1][1], plantData.zone || 24, plantData.hemisphere || 'S');
+        
+        coordinatesWGS84.push([
+          [pt1.lng, pt1.lat],
+          [pt2.lng, pt2.lat]
+        ] as any);
+      }
+
+      features.push({
+        type: "Feature",
+        properties: {
+          elevation: contour.level,
+          unit: "meters"
+        },
+        geometry: {
+          type: "MultiLineString",
+          coordinates: coordinatesWGS84
+        }
+      });
+    }
+
+    const geojson = {
+      type: "FeatureCollection",
+      name: `Curvas_Nivel_${titleData.areaName || 'Imovel'}`,
+      crs: {
+        type: "name",
+        properties: {
+          name: "urn:ogc:def:crs:OGC:1.3:CRS84"
+        }
+      },
+      features
+    };
+
+    const jsonStr = JSON.stringify(geojson, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/geo+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Curvas_Nivel_${(titleData.areaName || 'Imovel').replace(/\s+/g, '_')}.geojson`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
   const [manualPoints, setManualPoints] = useState([{ id: 'V01', n: '', e: '' }]);
   const [titleData, setTitleData] = useState(initialTitleData || {
     owner: 'MÁRCIO CONCEIÇÃO DANTAS',
@@ -121,28 +374,37 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
 
       <div className="flex border-b border-slate-200">
         <button
-          className={`flex-1 py-3 text-xs font-medium ${activeTab === 'data' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`flex-1 py-3 text-[10px] font-semibold text-center ${activeTab === 'data' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
           onClick={() => setActiveTab('data')}
         >
           Dados
         </button>
         <button
-          className={`flex-1 py-3 text-xs font-medium ${activeTab === 'title' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`flex-1 py-3 text-[10px] font-semibold text-center ${activeTab === 'title' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
           onClick={() => setActiveTab('title')}
         >
           Selo
         </button>
         {plantData && (
           <button
-            className={`flex-1 py-3 text-xs font-medium ${activeTab === 'confrontantes' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+            className={`flex-1 py-3 text-[10px] font-semibold text-center ${activeTab === 'confrontantes' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
             onClick={() => setActiveTab('confrontantes')}
           >
-            Confrontantes
+            Confront.
+          </button>
+        )}
+        {plantData && (
+          <button
+            className={`flex-1 py-3 text-[10px] font-semibold text-center ${activeTab === 'terrain' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+            onClick={() => setActiveTab('terrain')}
+            title="Análise de Relevo e Curvas de Nível"
+          >
+            Relevo
           </button>
         )}
         {activeProjectId && (
           <button
-            className={`flex-1 py-3 text-xs font-medium ${activeTab === 'history' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+            className={`flex-1 py-3 text-[10px] font-semibold text-center ${activeTab === 'history' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
             onClick={() => setActiveTab('history')}
           >
             Histórico
@@ -356,7 +618,7 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
               </div>
             ))}
           </div>
-        ) : (
+        ) : activeTab === 'history' ? (
           <div className="space-y-4 pb-10">
             <h3 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
               <History className="w-4 h-4" /> Histórico de Revisões
@@ -399,7 +661,168 @@ export function Sidebar({ onDataLoaded, onTitleBlockChange, initialTitleData, pl
               )}
             </div>
           </div>
-        )}
+        ) : activeTab === 'terrain' ? (
+          <div className="space-y-4 pb-10">
+            <h3 className="text-sm font-semibold text-slate-800 mb-2 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-indigo-600" /> Análise de Terreno
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Gere curvas de nível, declividade e sombreado de relevo (hillshade) a partir de dados de satélite SRTM NASA (~30m).
+            </p>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                  Equidistância das Curvas
+                </label>
+                <select
+                  value={selectedEquidistance}
+                  onChange={(e) => setSelectedEquidistance(Number(e.target.value))}
+                  disabled={isTerrainLoading}
+                  className="w-full p-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all bg-white"
+                >
+                  <option value={1}>1 metro</option>
+                  <option value={2}>2 metros</option>
+                  <option value={5}>5 metros (Padrão)</option>
+                  <option value={10}>10 metros</option>
+                  <option value={20}>20 metros</option>
+                </select>
+              </div>
+
+              <button
+                onClick={generateContourAnalysis}
+                disabled={isTerrainLoading || !plantData}
+                className={`w-full py-2.5 px-4 rounded-lg font-semibold text-xs shadow-md transition-all flex items-center justify-center gap-2 ${
+                  isTerrainLoading 
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                    : 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 cursor-pointer'
+                }`}
+              >
+                {isTerrainLoading ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    Gerando Análise...
+                  </>
+                ) : (
+                  'Gerar Análise'
+                )}
+              </button>
+            </div>
+
+            {terrainAnalysis && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                {/* Stats Panel */}
+                <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 space-y-2">
+                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider border-b pb-1 mb-2">
+                    Resultados do Relevo
+                  </h4>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <span className="text-slate-500 block">Elevação:</span>
+                      <span className="font-semibold text-slate-800">
+                        {Math.round(terrainAnalysis.elevationMin)}m – {Math.round(terrainAnalysis.elevationMax)}m
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Desnível total:</span>
+                      <span className="font-semibold text-slate-800">
+                        {Math.round(terrainAnalysis.elevationDifference)}m
+                      </span>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-slate-500 block">Curvas geradas:</span>
+                      <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-md inline-block mt-1 font-mono">
+                        {terrainAnalysis.contours.reduce((sum: number, c: any) => sum + c.segments.length, 0)} segmento(s) em {terrainAnalysis.contours.length} curva(s)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Layer Control Panel */}
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider border-b pb-1 mb-2">
+                    Visualização das Camadas
+                  </h4>
+                  
+                  {/* Contours toggle */}
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-xs font-medium text-slate-700">Curvas de Nível</span>
+                    <button
+                      onClick={() => setTerrainAnalysis?.({
+                        ...terrainAnalysis,
+                        showContours: !terrainAnalysis.showContours
+                      })}
+                      className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${terrainAnalysis.showContours ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${terrainAnalysis.showContours ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+
+                  {/* Slope toggle */}
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-xs font-medium text-slate-700">Declividade (Mapa Térmico)</span>
+                    <button
+                      onClick={() => setTerrainAnalysis?.({
+                        ...terrainAnalysis,
+                        showSlope: !terrainAnalysis.showSlope
+                      })}
+                      className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${terrainAnalysis.showSlope ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${terrainAnalysis.showSlope ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+
+                  {/* Hillshade toggle */}
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-xs font-medium text-slate-700">Hillshade (Sombreado 3D)</span>
+                    <button
+                      onClick={() => setTerrainAnalysis?.({
+                        ...terrainAnalysis,
+                        showHillshade: !terrainAnalysis.showHillshade
+                      })}
+                      className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${terrainAnalysis.showHillshade ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${terrainAnalysis.showHillshade ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+
+                  {/* Include in Memorial/Map toggle */}
+                  <div className="flex items-center justify-between py-1 border-t pt-3 mt-2">
+                    <div>
+                      <span className="text-xs font-bold text-slate-700 block">Incluir no Memorial/Mapa</span>
+                      <span className="text-[10px] text-slate-500">Exibe as curvas na impressão em PDF</span>
+                    </div>
+                    <button
+                      onClick={() => setTerrainAnalysis?.({
+                        ...terrainAnalysis,
+                        includeInMemorial: !terrainAnalysis.includeInMemorial
+                      })}
+                      className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${terrainAnalysis.includeInMemorial ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${terrainAnalysis.includeInMemorial ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Exporter */}
+                <button
+                  onClick={handleExportGeoJSON}
+                  className="w-full py-2 px-4 bg-white border border-slate-300 rounded-lg text-slate-700 font-semibold text-xs shadow-sm hover:bg-slate-50 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-slate-500" />
+                  Exportar Curvas (GeoJSON)
+                </button>
+                
+                <p className="text-[10px] text-slate-400 text-center italic mt-2">
+                  * Análise baseada em dados SRTM. Não substitui levantamentos topográficos profissionais.
+                </p>
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
   );

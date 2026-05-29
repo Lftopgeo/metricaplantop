@@ -12,6 +12,25 @@ export interface Offset {
     y: number;
 }
 
+export interface TerrainAnalysis {
+    equidistance: number;
+    elevationMin: number;
+    elevationMax: number;
+    elevationDifference: number;
+    contoursCount: number;
+    grid: number[][];
+    xCoords: number[];
+    yCoords: number[];
+    contours: {
+        level: number;
+        segments: [number, number][][];
+    }[];
+    showContours: boolean;
+    showSlope: boolean;
+    showHillshade: boolean;
+    includeInMemorial: boolean;
+}
+
 export interface Project {
     id: string;
     name: string;
@@ -35,6 +54,7 @@ export interface Project {
     vertexScaleFactor?: number;
     visibleLayers?: Record<string, boolean>;
     thumbnail?: string;
+    terrainAnalysis?: TerrainAnalysis;
 }
 
 export interface Revision {

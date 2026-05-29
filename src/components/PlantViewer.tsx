@@ -34,6 +34,8 @@ interface PlantViewerProps {
   setTitleBlockStyle: React.Dispatch<React.SetStateAction<any>>;
   showSatellite?: boolean;
   mapboxToken?: string;
+  terrainAnalysis?: any;
+  setTerrainAnalysis?: (data: any) => void;
 }
 
 export function PlantViewer({
@@ -58,13 +60,253 @@ export function PlantViewer({
   titleBlockStyle,
   setTitleBlockStyle,
   showSatellite,
-  mapboxToken
+  mapboxToken,
+  terrainAnalysis,
+  setTerrainAnalysis
 }: PlantViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [baseViewBox, setBaseViewBox] = useState({ x: 0, y: 0, w: 800, h: 600 });
   const [points, setPoints] = useState<{ x: number, y: number, id: string }[]>([]);
   const [segments, setSegments] = useState<(Segment & { midX: number, midY: number, angle: number })[]>([]);
   const [bounds, setBounds] = useState({ minE: 0, maxE: 0, minN: 0, maxN: 0, padding: 50 });
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
+
+  // Helper functions for Terrain Analysis
+  const toSvgX = (easting: number) => easting - bounds.minE + bounds.padding;
+  const toSvgY = (northing: number) => bounds.maxN - northing + bounds.padding;
+
+  function isPointInPolygon(pt: { x: number; y: number }, poly: { x: number; y: number }[]): boolean {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x, yi = poly[i].y;
+      const xj = poly[j].x, yj = poly[j].y;
+      const intersect = ((yi > pt.y) !== (yj > pt.y))
+          && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  const isHiddenForPrint = isExportingPDF && terrainAnalysis && !terrainAnalysis.includeInMemorial;
+
+  const renderHillshade = () => {
+    if (!terrainAnalysis || !terrainAnalysis.showHillshade || isHiddenForPrint) return null;
+    const { grid, xCoords, yCoords } = terrainAnalysis;
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const cells = [];
+
+    for (let r = 0; r < rows - 1; r++) {
+      const N_r = yCoords[r];
+      const N_r1 = yCoords[r + 1];
+      const dy = N_r1 - N_r;
+      const y_bottom = toSvgY(N_r);
+      const y_top = toSvgY(N_r1);
+
+      for (let c = 0; c < cols - 1; c++) {
+        const E_c = xCoords[c];
+        const E_c1 = xCoords[c + 1];
+        const dx = E_c1 - E_c;
+        const x_left = toSvgX(E_c);
+        const x_right = toSvgX(E_c1);
+
+        const cx = (x_left + x_right) / 2;
+        const cy = (y_top + y_bottom) / 2;
+
+        if (points.length >= 3 && !isPointInPolygon({ x: cx, y: cy }, points)) {
+          continue;
+        }
+
+        const v_BL = grid[r][c];
+        const v_BR = grid[r][c+1];
+        const v_TR = grid[r+1][c+1];
+        const v_TL = grid[r+1][c];
+
+        const gx = ((v_TR + v_BR) - (v_TL + v_BL)) / (2 * (dx || 1));
+        const gy = ((v_TL + v_TR) - (v_BL + v_BR)) / (2 * (dy || 1));
+
+        const nx = -gx;
+        const ny = -gy;
+        const nz = 1;
+        const nLen = Math.sqrt(nx * nx + ny * ny + nz * nz);
+
+        const lx = -0.5;
+        const ly = 0.5;
+        const lz = 0.707;
+        const dot = (nx * lx + ny * ly + nz * lz) / nLen;
+        const intensity = Math.max(0, Math.min(1, dot));
+        const gray = Math.round(intensity * 255);
+
+        cells.push(
+          <polygon
+            key={`hillshade-${r}-${c}`}
+            points={`${x_left},${y_top} ${x_right},${y_top} ${x_right},${y_bottom} ${x_left},${y_bottom}`}
+            fill={`rgb(${gray}, ${gray}, ${gray})`}
+            fillOpacity={0.4}
+            stroke={`rgb(${gray}, ${gray}, ${gray})`}
+            strokeWidth={0.5}
+            style={{ pointerEvents: 'none' }}
+          />
+        );
+      }
+    }
+
+    return <g className={!terrainAnalysis.includeInMemorial ? 'print-hidden-terrain' : ''}>{cells}</g>;
+  };
+
+  const renderSlope = () => {
+    if (!terrainAnalysis || !terrainAnalysis.showSlope || isHiddenForPrint) return null;
+    const { grid, xCoords, yCoords } = terrainAnalysis;
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const cells = [];
+
+    const getSlopeColor = (p: number) => {
+      if (p <= 5) return '#10b981'; // green
+      if (p <= 15) return '#84cc16'; // lime
+      if (p <= 30) return '#eab308'; // yellow
+      if (p <= 45) return '#f97316'; // orange
+      return '#ef4444'; // red
+    };
+
+    for (let r = 0; r < rows - 1; r++) {
+      const N_r = yCoords[r];
+      const N_r1 = yCoords[r + 1];
+      const dy = N_r1 - N_r;
+      const y_bottom = toSvgY(N_r);
+      const y_top = toSvgY(N_r1);
+
+      for (let c = 0; c < cols - 1; c++) {
+        const E_c = xCoords[c];
+        const E_c1 = xCoords[c + 1];
+        const dx = E_c1 - E_c;
+        const x_left = toSvgX(E_c);
+        const x_right = toSvgX(E_c1);
+
+        const cx = (x_left + x_right) / 2;
+        const cy = (y_top + y_bottom) / 2;
+
+        if (points.length >= 3 && !isPointInPolygon({ x: cx, y: cy }, points)) {
+          continue;
+        }
+
+        const v_BL = grid[r][c];
+        const v_BR = grid[r][c+1];
+        const v_TR = grid[r+1][c+1];
+        const v_TL = grid[r+1][c];
+
+        const gx = ((v_TR + v_BR) - (v_TL + v_BL)) / (2 * (dx || 1));
+        const gy = ((v_TL + v_TR) - (v_BL + v_BR)) / (2 * (dy || 1));
+
+        const slope = Math.sqrt(gx * gx + gy * gy);
+        const slopePercent = slope * 100;
+        const color = getSlopeColor(slopePercent);
+
+        cells.push(
+          <polygon
+            key={`slope-${r}-${c}`}
+            points={`${x_left},${y_top} ${x_right},${y_top} ${x_right},${y_bottom} ${x_left},${y_bottom}`}
+            fill={color}
+            fillOpacity={0.4}
+            stroke={color}
+            strokeWidth={0.5}
+            style={{ pointerEvents: 'none' }}
+          />
+        );
+      }
+    }
+
+    return <g className={!terrainAnalysis.includeInMemorial ? 'print-hidden-terrain' : ''}>{cells}</g>;
+  };
+
+  const renderContours = () => {
+    if (!terrainAnalysis || !terrainAnalysis.showContours || isHiddenForPrint) return null;
+    const { contours, equidistance } = terrainAnalysis;
+    const lineElements: React.ReactNode[] = [];
+    const textElements: React.ReactNode[] = [];
+
+    contours.forEach((contour: any, contourIdx: number) => {
+      const isMaster = Math.round(contour.level) % (5 * equidistance) === 0;
+      
+      const strokeColor = isMaster ? '#783d19' : '#b97a57';
+      const strokeWidth = isMaster ? baseTextSize * 0.18 : baseTextSize * 0.08;
+      const opacity = isMaster ? 0.9 : 0.6;
+
+      const insideSegments = contour.segments.map((seg: any, segIdx: number) => {
+        const x1 = toSvgX(seg[0][0]);
+        const y1 = toSvgY(seg[0][1]);
+        const x2 = toSvgX(seg[1][0]);
+        const y2 = toSvgY(seg[1][1]);
+        return {
+          id: `${contourIdx}-${segIdx}`,
+          x1, y1, x2, y2,
+          mx: (x1 + x2) / 2,
+          my: (y1 + y2) / 2
+        };
+      }).filter((s: any) => points.length >= 3 ? isPointInPolygon({ x: s.mx, y: s.my }, points) : true);
+
+      if (insideSegments.length === 0) return;
+
+      insideSegments.forEach((s: any) => {
+        lineElements.push(
+          <line
+            key={`contour-line-${s.id}`}
+            x1={s.x1}
+            y1={s.y1}
+            x2={s.x2}
+            y2={s.y2}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeOpacity={opacity}
+            style={{ pointerEvents: 'none' }}
+          />
+        );
+      });
+
+      if (isMaster && insideSegments.length > 0) {
+        for (let k = Math.floor(insideSegments.length / 2) % 30; k < insideSegments.length; k += 30) {
+          const s = insideSegments[k];
+          let textAngle = Math.atan2(s.y2 - s.y1, s.x2 - s.x1) * (180 / Math.PI);
+          if (textAngle > 90 || textAngle < -90) {
+            textAngle += 180;
+          }
+
+          textElements.push(
+            <g
+              key={`contour-label-${s.id}`}
+              transform={`translate(${s.mx}, ${s.my}) rotate(${textAngle})`}
+              className="select-none pointer-events-none"
+            >
+              <rect
+                x={-baseTextSize * 1.0}
+                y={-baseTextSize * 0.4}
+                width={baseTextSize * 2.0}
+                height={baseTextSize * 0.8}
+                fill="#ffffff"
+                opacity={0.85}
+              />
+              <text
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fontSize={baseTextSize * 0.75}
+                fill="#783d19"
+                fontWeight="bold"
+              >
+                {Math.round(contour.level)}
+              </text>
+            </g>
+          );
+        }
+      }
+    });
+
+    return (
+      <g className={!terrainAnalysis.includeInMemorial ? 'print-hidden-terrain' : ''}>
+        {lineElements}
+        {textElements}
+      </g>
+    );
+  };
 
   // Interactive Tools State
   const [mode, setMode] = useState<'pan' | 'move' | 'add-text' | 'draw-circle' | 'draw-rectangle' | 'draw-polyline' | 'eraser' | 'set-confrontante-path'>('pan');
@@ -742,8 +984,9 @@ export function PlantViewer({
     if (!element) return;
 
     try {
-      // Temporarily remove transform/scale if any, and ensure it's visible
-      const originalStyle = element.style.cssText;
+      setIsExportingPDF(true);
+      // Wait for React to re-render the components without terrain layers if includeInMemorial is false
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       const canvas = await html2canvas(element, {
         scale: 2,
@@ -770,6 +1013,8 @@ export function PlantViewer({
     } catch (error) {
       console.error('Error generating PDF:', error);
       alert('Erro ao gerar PDF. Tente usar o botão Imprimir e "Salvar como PDF".');
+    } finally {
+      setIsExportingPDF(false);
     }
   };
 
@@ -1134,6 +1379,13 @@ export function PlantViewer({
 
   return (
     <div className="flex-1 flex flex-col h-screen bg-slate-100 overflow-hidden">
+      <style>{`
+        @media print {
+          .print-hidden-terrain {
+            display: none !important;
+          }
+        }
+      `}</style>
     <div className="bg-white border-b border-slate-200 p-4 flex justify-between items-center shadow-sm z-10">
       <h2 className="text-lg font-semibold text-slate-800">Visualização da Planta</h2>
       <div className="flex gap-2">
@@ -1569,6 +1821,11 @@ export function PlantViewer({
               </defs>
               {/* Grid */}
               {visibleLayers.grid && renderGrid()}
+
+              {/* Terrain Analysis Layers */}
+              {renderHillshade()}
+              {renderSlope()}
+              {renderContours()}
 
               {/* Dynamic North Arrow */}
               <g transform={`translate(${arrowX}, ${arrowY}) scale(${arrowScale})`} className="select-none pointer-events-none">
